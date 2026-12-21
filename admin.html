@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Painel Bora Ê</title>
+<style>
+body{margin:0;background:#f6f6f4;color:#191919;font:15px/1.5 system-ui,sans-serif}[hidden]{display:none!important}
+header{background:#191919;color:#fff;border-bottom:3px solid #ffc511;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h1{font-size:1.1rem;margin:0 auto 0 0}
+button,select,input{font:inherit;padding:8px 14px;border:1px solid #ccc;border-radius:8px;background:#fff;color:#191919}
+button{cursor:pointer;font-weight:600}
+#login{max-width:320px;margin:60px auto;display:grid;gap:10px;padding:0 16px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;padding:16px}
+article{background:#fff;border:1px solid #e6e5e2;border-radius:12px;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+article.novo{border:2px solid #c8101a}
+article h2{margin:0 0 6px;font-size:1.1rem}.acts{display:flex;gap:8px;margin-top:10px;white-space:normal}
+#msg{padding:0 16px;color:#c8101a;font-weight:600}
+@media print{header,#msg,.acts,article:not(.print){display:none!important}body{background:#fff}}
+</style>
+<header><h1>Bora Ê · Pedidos</h1>
+ <select id="filter" hidden><option value="abertos">Em aberto</option><option value="todos">Últimos 200</option></select>
+ <button id="sound" hidden>Ativar som</button><button id="out" hidden>Sair</button></header>
+<p id="msg" role="alert"></p>
+<form id="login"><input id="email" type="email" placeholder="E-mail" required autocomplete="username"><input id="pass" type="password" placeholder="Senha" required autocomplete="current-password"><button>Entrar</button></form>
+<div id="list"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id),msg=t=>$("msg").textContent=t||"";
+const brl=c=>"R$ "+(c/100).toFixed(2).replace(".",",");
+const NEXT={novo:["preparando","Preparar"],preparando:["saiu","Saiu / pronto"],saiu:["entregue","Entregue"]};
+let db,timer,known=null,audio;
+function el(t,props,...k){const e=Object.assign(document.createElement(t),props);e.append(...k);return e}
+if(!window.SUPABASE_URL||!window.SUPABASE_KEY)msg("Preencha o arquivo config.js.");
+else if(!window.supabase)msg("Não foi possível carregar a biblioteca. Verifique a internet.");
+else{db=supabase.createClient(window.SUPABASE_URL,window.SUPABASE_KEY);db.auth.getSession().then(({data})=>data.session&&start())}
+$("login").onsubmit=async e=>{e.preventDefault();if(!db)return;const {error}=await db.auth.signInWithPassword({email:$("email").value,password:$("pass").value});error?msg("E-mail ou senha incorretos."):start()};
+async function start(){
+ const {data}=await db.from("equipe").select("user_id");
+ if(!data?.length){msg("Este usuário não está cadastrado na equipe.");await db.auth.signOut();return}
+ msg();$("login").hidden=true;["filter","sound","out"].forEach(i=>$(i).hidden=false);
+ load();clearInterval(timer);timer=setInterval(load,8000);
+}
+async function load(){
+ let q=db.from("pedidos").select("*").order("numero",{ascending:false}).limit(200);
+ if($("filter").value==="abertos")q=q.in("status",["novo","preparando","saiu"]);
+ const {data,error}=await q;
+ if(error)return msg("Sem conexão. Tentando de novo...");
+ msg();
+ const max=Math.max(0,...data.map(p=>p.numero));
+ if(known!==null&&max>known)beep();
+ known=Math.max(known||0,max);
+ $("list").replaceChildren(...data.map(card));
+ if(!data.length)$("list").append(el("p",{textContent:"Nenhum pedido no momento."}));
+}
+function card(p){
+ const lines=[new Date(p.criado_em).toLocaleString("pt-BR"),"Status: "+p.status.toUpperCase(),"",p.cliente,p.tipo==="entrega"?p.endereco:"Retirada no balcão","",
+  ...p.itens.map(i=>`${i.q}x ${i.name} - ${brl(i.valor)}`+(i.x.length?`\n   + ${i.x.join(", ")}`:"")+(i.note?`\n   Obs.: ${i.note}`:"")),"",
+  `Total: ${brl(p.total)} (${p.pagamento}${p.troco?", troco para "+p.troco:""})`,p.obs?"Obs.: "+p.obs:""].join("\n").trim();
+ const a=el("article",{className:p.status},el("h2",{textContent:"Ordem #"+String(p.numero).padStart(5,"0")}),lines);
+ const acts=el("div",{className:"acts"});
+ const n=NEXT[p.status];
+ if(n)acts.append(el("button",{textContent:n[1],onclick:()=>setStatus(p,n[0])}),el("button",{textContent:"Cancelar",onclick:e=>{if(e.target.textContent==="Cancelar")e.target.textContent="Confirmar?";else setStatus(p,"cancelado")}}));
+ acts.append(el("button",{textContent:"Imprimir",onclick:()=>{a.classList.add("print");print();a.classList.remove("print")}}));
+ a.append(acts);return a;
+}
+async function setStatus(p,status){const {error}=await db.from("pedidos").update({status}).eq("numero",p.numero);if(error)msg("Não foi possível mudar o status.");else load()}
+function beep(){if(!audio)return;const o=audio.createOscillator();o.frequency.value=880;o.connect(audio.destination);o.start();o.stop(audio.currentTime+.5)}
+$("sound").onclick=()=>{audio=new AudioContext();beep();$("sound").textContent="Som ativado"};
+$("filter").onchange=load;
+$("out").onclick=async()=>{await db.auth.signOut();location.reload()};
+</script>
