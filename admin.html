@@ -3,24 +3,63 @@
 <title>Painel Bora Ê</title>
 <style>
 body{margin:0;background:#f6f6f4;color:#191919;font:15px/1.5 system-ui,sans-serif}[hidden]{display:none!important}
-header{background:#191919;color:#fff;border-bottom:3px solid #ffc511;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header{background:#191919;color:#fff;border-bottom:3px solid #ffc511;padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#logo{height:38px;width:auto;border-radius:6px}
 h1{font-size:1.1rem;margin:0 auto 0 0}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav button.on{background:#ffc511;border-color:#ffc511}
 button,select,input{font:inherit;padding:8px 14px;border:1px solid #ccc;border-radius:8px;background:#fff;color:#191919}
 button{cursor:pointer;font-weight:600}
 #login{max-width:320px;margin:60px auto;display:grid;gap:10px;padding:0 16px}
+.bar-top{padding:16px 16px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;padding:16px}
 article{background:#fff;border:1px solid #e6e5e2;border-radius:12px;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere}
 article.novo{border:2px solid #c8101a}
 article h2{margin:0 0 6px;font-size:1.1rem}.acts{display:flex;gap:8px;margin-top:10px;white-space:normal}
 #msg{padding:0 16px;color:#c8101a;font-weight:600}
-@media print{header,#msg,.acts,article:not(.print){display:none!important}body{background:#fff}}
+.wrap{padding:16px;display:grid;gap:16px;max-width:1000px;margin:0 auto}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.stat,.box{background:#fff;border:1px solid #e6e5e2;border-radius:12px;padding:14px}
+.stat small{display:block;color:#666}.stat b{font-size:1.4rem}
+.box h3{margin:0 0 10px;font-size:1rem}
+.chart{display:flex;align-items:flex-end;gap:3px;height:140px;overflow-x:auto}
+.col{flex:1 0 14px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:10px;color:#666}
+.col i{display:block;width:100%;background:#ffc511;border-radius:3px 3px 0 0;min-height:2px}
+.row{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #eee}
+.fran{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid #eee;flex-wrap:wrap}
+#fform{display:flex;gap:8px;flex-wrap:wrap}#fform input{flex:1 1 140px}
+@media print{header,#msg,.acts,.bar-top,.wrap,article:not(.print){display:none!important}body{background:#fff}}
 </style>
-<header><h1>Bora Ê · Pedidos</h1>
- <select id="filter" hidden><option value="abertos">Em aberto</option><option value="todos">Últimos 200</option></select>
+<header><img id="logo" src="logo.png" alt="" onerror="this.remove()"><h1>Bora Ê</h1>
+ <nav id="nav" hidden><button data-v="pedidos" class="on">Pedidos</button><button data-v="dash">Painel</button><button data-v="fran">Franquias</button></nav>
  <button id="sound" hidden>Ativar som</button><button id="out" hidden>Sair</button></header>
 <p id="msg" role="alert"></p>
 <form id="login"><input id="email" type="email" placeholder="E-mail" required autocomplete="username"><input id="pass" type="password" placeholder="Senha" required autocomplete="current-password"><button>Entrar</button></form>
-<div id="list"></div>
+
+<section id="v_pedidos" hidden>
+ <div class="bar-top"><select id="filter"><option value="abertos">Em aberto</option><option value="todos">Últimos 200</option></select></div>
+ <div id="list"></div>
+</section>
+
+<section id="v_dash" hidden>
+ <div class="bar-top"><select id="period"><option value="1">Hoje</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option></select></div>
+ <div class="wrap">
+  <div class="stats" id="stats"></div>
+  <div class="box"><h3 id="chartTitle">Vendas</h3><div class="chart" id="chart"></div></div>
+  <div class="box"><h3>Mais vendidos</h3><div id="top"></div></div>
+  <div class="box"><h3>Pedidos por status</h3><div id="bystatus"></div></div>
+ </div>
+</section>
+
+<section id="v_fran" hidden>
+ <div class="wrap">
+  <div class="stats" id="fstats"></div>
+  <div class="box"><h3>Novo franqueado</h3>
+   <form id="fform"><input id="fnome" placeholder="Nome" required maxlength="80"><input id="fcidade" placeholder="Cidade" maxlength="80"><input id="fcontato" placeholder="Contato (telefone/e-mail)" maxlength="80"><button>Adicionar</button></form></div>
+  <div class="box"><h3>Franqueados</h3><div id="flist"></div></div>
+ </div>
+</section>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
 <script>
@@ -36,15 +75,23 @@ $("login").onsubmit=async e=>{e.preventDefault();if(!db)return;const {error}=awa
 async function start(){
  const {data}=await db.from("equipe").select("user_id");
  if(!data?.length){msg("Este usuário não está cadastrado na equipe.");await db.auth.signOut();return}
- msg();$("login").hidden=true;["filter","sound","out"].forEach(i=>$(i).hidden=false);
- load();clearInterval(timer);timer=setInterval(load,8000);
+ msg();$("login").hidden=true;["nav","sound","out"].forEach(i=>$(i).hidden=false);
+ show("pedidos");load();clearInterval(timer);timer=setInterval(load,8000);
 }
+function show(v){
+ ["pedidos","dash","fran"].forEach(n=>$("v_"+n).hidden=n!==v);
+ document.querySelectorAll("#nav button").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
+ msg();if(v==="dash")dash();if(v==="fran")fran();
+}
+$("nav").onclick=e=>{if(e.target.dataset.v)show(e.target.dataset.v)};
+
+/* ---------- Pedidos ---------- */
 async function load(){
  let q=db.from("pedidos").select("*").order("numero",{ascending:false}).limit(200);
  if($("filter").value==="abertos")q=q.in("status",["novo","preparando","saiu"]);
  const {data,error}=await q;
  if(error)return msg("Sem conexão. Tentando de novo...");
- msg();
+ if(!$("v_pedidos").hidden)msg();
  const max=Math.max(0,...data.map(p=>p.numero));
  if(known!==null&&max>known)beep();
  known=Math.max(known||0,max);
@@ -67,4 +114,55 @@ function beep(){if(!audio)return;const o=audio.createOscillator();o.frequency.va
 $("sound").onclick=()=>{audio=new AudioContext();beep();$("sound").textContent="Som ativado"};
 $("filter").onchange=load;
 $("out").onclick=async()=>{await db.auth.signOut();location.reload()};
+
+/* ---------- Painel de vendas ---------- */
+const stat=(l,v)=>el("div",{className:"stat"},el("small",{textContent:l}),el("b",{textContent:v}));
+const row=(a,b)=>el("div",{className:"row"},el("span",{textContent:a}),el("b",{textContent:b}));
+$("period").onchange=dash;
+async function dash(){
+ const days=+$("period").value,s=new Date();s.setHours(0,0,0,0);s.setDate(s.getDate()-(days-1));
+ let rows=[],from=0;
+ for(;;){
+  const {data,error}=await db.from("pedidos").select("criado_em,total,status,itens").gte("criado_em",s.toISOString()).order("numero").range(from,from+999);
+  if(error)return msg("Não foi possível carregar o painel.");
+  rows.push(...data);if(data.length<1000)break;from+=1000;
+ }
+ msg();
+ const ok=rows.filter(p=>p.status!=="cancelado"),sum=ok.reduce((t,p)=>t+p.total,0);
+ const {count}=await db.from("franqueados").select("id",{count:"exact",head:true}).eq("ativo",true);
+ $("stats").replaceChildren(stat("Vendas",brl(sum)),stat("Pedidos",String(ok.length)),stat("Ticket médio",ok.length?brl(Math.round(sum/ok.length)):"R$ 0,00"),stat("Franqueados ativos",count==null?"-":String(count)));
+ // gráfico
+ const hourly=days===1,b=new Map();
+ if(hourly)for(let h=0;h<24;h++)b.set(h,0);
+ else for(let d=0;d<days;d++){const x=new Date(s);x.setDate(x.getDate()+d);b.set(x.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"}),0)}
+ ok.forEach(p=>{const d=new Date(p.criado_em),k=hourly?d.getHours():d.toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"});if(b.has(k))b.set(k,b.get(k)+p.total)});
+ const mx=Math.max(1,...b.values());
+ $("chartTitle").textContent=hourly?"Vendas por hora (hoje)":"Vendas por dia";
+ $("chart").replaceChildren(...[...b].map(([k,v])=>{const i=el("i");i.style.height=Math.round(v/mx*100)+"%";const c=el("div",{className:"col",title:`${hourly?k+"h":k}: ${brl(v)}`},i,el("span",{textContent:String(k)}));return c}));
+ // mais vendidos
+ const t=new Map();ok.forEach(p=>p.itens.forEach(i=>{const o=t.get(i.name)||{q:0,v:0};o.q+=i.q;o.v+=i.valor;t.set(i.name,o)}));
+ const top=[...t].sort((a,b)=>b[1].q-a[1].q).slice(0,8);
+ $("top").replaceChildren(...(top.length?top.map(([n,o])=>row(`${o.q}x ${n}`,brl(o.v))):[el("p",{textContent:"Sem vendas no período."})]));
+ // status
+ const st={};rows.forEach(p=>st[p.status]=(st[p.status]||0)+1);
+ $("bystatus").replaceChildren(...Object.entries(st).map(([k,v])=>row(k,String(v))));
+}
+
+/* ---------- Franquias ---------- */
+async function fran(){
+ const {data,error}=await db.from("franqueados").select("*").order("criado_em",{ascending:false});
+ if(error)return msg("Tabela de franqueados não encontrada. Rode o arquivo admin-extra.sql no Supabase.");
+ msg();
+ const ativos=data.filter(f=>f.ativo).length;
+ $("fstats").replaceChildren(stat("Franqueados ativos",String(ativos)),stat("Total cadastrado",String(data.length)));
+ $("flist").replaceChildren(...(data.length?data.map(f=>{
+  const r=el("div",{className:"fran"},el("span",{textContent:[f.nome,f.cidade,f.contato].filter(Boolean).join(" · ")+(f.ativo?"":" (inativo)")}));
+  const a=el("span",{className:"acts"});
+  a.append(el("button",{textContent:f.ativo?"Desativar":"Ativar",onclick:async()=>{await db.from("franqueados").update({ativo:!f.ativo}).eq("id",f.id);fran()}}),
+   el("button",{textContent:"Remover",onclick:async e=>{if(e.target.textContent==="Remover")e.target.textContent="Confirmar?";else{await db.from("franqueados").delete().eq("id",f.id);fran()}}}));
+  r.append(a);return r}):[el("p",{textContent:"Nenhum franqueado cadastrado."})]));
+}
+$("fform").onsubmit=async e=>{e.preventDefault();
+ const {error}=await db.from("franqueados").insert({nome:$("fnome").value.trim(),cidade:$("fcidade").value.trim(),contato:$("fcontato").value.trim()});
+ if(error)return msg("Não foi possível adicionar.");$("fform").reset();fran()};
 </script>
