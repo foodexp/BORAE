@@ -10,7 +10,21 @@ nav{display:flex;gap:6px;flex-wrap:wrap}
 nav button.on{background:#ffc511;border-color:#ffc511}
 button,select,input{font:inherit;padding:8px 14px;border:1px solid #ccc;border-radius:8px;background:#fff;color:#191919}
 button{cursor:pointer;font-weight:600}
-#login{max-width:320px;margin:60px auto;display:grid;gap:10px;padding:0 16px}
+body.out{background:#191919}
+#login{width:min(92vw,380px);margin:8vh auto 0;background:#fff;border-radius:16px;border-top:4px solid #ffc511;padding:28px 24px;display:grid;gap:14px;box-shadow:0 10px 40px rgba(0,0,0,.35)}
+#login .brand{text-align:center;display:grid;gap:4px;justify-items:center}
+#login .brand img{height:64px;width:auto;border-radius:8px}
+#login .brand h2{margin:0;font-size:1.4rem}
+#login .brand p{margin:0;color:#666;font-size:.9rem}
+#login label{display:grid;gap:4px;font-size:.85rem;font-weight:600}
+#login input{width:100%;box-sizing:border-box;padding:11px 12px;font-weight:400}
+#login input:focus{outline:2px solid #ffc511;border-color:#ffc511}
+.pw{position:relative}.pw input{padding-right:70px}
+.pw button{position:absolute;right:4px;top:4px;bottom:4px;padding:0 10px;border:0;background:none;color:#555;font-size:.8rem}
+#go{background:#ffc511;border-color:#ffc511;padding:12px;font-size:1rem}
+#go:disabled{opacity:.6;cursor:wait}
+#lmsg{margin:0;color:#c8101a;font-weight:600;font-size:.9rem;text-align:center;min-height:1.2em}
+#login small{text-align:center;color:#888}
 .bar-top{padding:16px 16px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:12px;padding:16px}
 article{background:#fff;border:1px solid #e6e5e2;border-radius:12px;padding:16px;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -30,11 +44,18 @@ article h2{margin:0 0 6px;font-size:1.1rem}.acts{display:flex;gap:8px;margin-top
 #fform{display:flex;gap:8px;flex-wrap:wrap}#fform input{flex:1 1 140px}
 @media print{header,#msg,.acts,.bar-top,.wrap,article:not(.print){display:none!important}body{background:#fff}}
 </style>
-<header><img id="logo" src="logo.png" alt="" onerror="this.remove()"><h1>Bora Ê</h1>
+<header id="top" hidden><img id="logo" src="logo.png" alt="" onerror="this.remove()"><h1>Bora Ê</h1>
  <nav id="nav" hidden><button data-v="pedidos" class="on">Pedidos</button><button data-v="dash">Painel</button><button data-v="fran">Franquias</button></nav>
  <button id="sound" hidden>Ativar som</button><button id="out" hidden>Sair</button></header>
 <p id="msg" role="alert"></p>
-<form id="login"><input id="email" type="email" placeholder="E-mail" required autocomplete="username"><input id="pass" type="password" placeholder="Senha" required autocomplete="current-password"><button>Entrar</button></form>
+<form id="login">
+ <div class="brand"><img src="logo.png" alt="" onerror="this.remove()"><h2>Bora Ê</h2><p>Painel de pedidos e vendas</p></div>
+ <label>E-mail<input id="email" type="email" placeholder="seu@email.com" required autocomplete="username" autofocus></label>
+ <label>Senha<span class="pw"><input id="pass" type="password" placeholder="Sua senha" required autocomplete="current-password"><button type="button" id="eye">Mostrar</button></span></label>
+ <p id="lmsg" role="alert"></p>
+ <button id="go">Entrar</button>
+ <small>Acesso restrito à equipe</small>
+</form>
 
 <section id="v_pedidos" hidden>
  <div class="bar-top"><select id="filter"><option value="abertos">Em aberto</option><option value="todos">Últimos 200</option></select></div>
@@ -63,7 +84,8 @@ article h2{margin:0 0 6px;font-size:1.1rem}.acts{display:flex;gap:8px;margin-top
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
 <script>
-const $=id=>document.getElementById(id),msg=t=>$("msg").textContent=t||"";
+const $=id=>document.getElementById(id),msg=t=>{($("login").hidden?$("msg"):$("lmsg")).textContent=t||""};
+document.body.className="out";
 const brl=c=>"R$ "+(c/100).toFixed(2).replace(".",",");
 const NEXT={novo:["preparando","Preparar"],preparando:["saiu","Saiu / pronto"],saiu:["entregue","Entregue"]};
 let db,timer,known=null,audio;
@@ -71,11 +93,15 @@ function el(t,props,...k){const e=Object.assign(document.createElement(t),props)
 if(!window.SUPABASE_URL||!window.SUPABASE_KEY)msg("Preencha o arquivo config.js.");
 else if(!window.supabase)msg("Não foi possível carregar a biblioteca. Verifique a internet.");
 else{db=supabase.createClient(window.SUPABASE_URL,window.SUPABASE_KEY);db.auth.getSession().then(({data})=>data.session&&start())}
-$("login").onsubmit=async e=>{e.preventDefault();if(!db)return;const {error}=await db.auth.signInWithPassword({email:$("email").value,password:$("pass").value});error?msg("E-mail ou senha incorretos."):start()};
+$("eye").onclick=()=>{const h=$("pass").type==="password";$("pass").type=h?"text":"password";$("eye").textContent=h?"Ocultar":"Mostrar"};
+$("login").onsubmit=async e=>{e.preventDefault();if(!db)return;msg();$("go").disabled=true;$("go").textContent="Entrando...";
+ const {error}=await db.auth.signInWithPassword({email:$("email").value.trim(),password:$("pass").value});
+ if(error)msg("E-mail ou senha incorretos.");else await start();
+ $("go").disabled=false;$("go").textContent="Entrar"};
 async function start(){
  const {data}=await db.from("equipe").select("user_id");
  if(!data?.length){msg("Este usuário não está cadastrado na equipe.");await db.auth.signOut();return}
- msg();$("login").hidden=true;["nav","sound","out"].forEach(i=>$(i).hidden=false);
+ msg();$("login").hidden=true;$("top").hidden=false;document.body.className="";["nav","sound","out"].forEach(i=>$(i).hidden=false);
  show("pedidos");load();clearInterval(timer);timer=setInterval(load,8000);
 }
 function show(v){
